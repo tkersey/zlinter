@@ -151,6 +151,19 @@ pub const LintContext = struct {
     gpa: std.mem.Allocator,
     analyser: zls.Analyser,
 
+    fn openConfiguredDir(path: []const u8) !std.Build.Cache.Directory {
+        if (std.fs.path.isAbsolute(path)) {
+            return .{
+                .path = path,
+                .handle = try std.fs.openDirAbsolute(path, .{}),
+            };
+        }
+        return .{
+            .path = path,
+            .handle = try std.fs.cwd().openDir(path, .{}),
+        };
+    }
+
     pub fn init(
         self: *LintContext,
         config: zls.Config,
@@ -181,11 +194,8 @@ pub const LintContext = struct {
                     .zig_exe_path = config.zig_exe_path,
                     .zig_lib_dir = dir: {
                         if (config.zig_lib_path) |zig_lib_path| {
-                            if (std.fs.openDirAbsolute(zig_lib_path, .{})) |zig_lib_dir| {
-                                break :dir .{
-                                    .handle = zig_lib_dir,
-                                    .path = zig_lib_path,
-                                };
+                            if (openConfiguredDir(zig_lib_path)) |zig_lib_dir| {
+                                break :dir zig_lib_dir;
                             } else |err| {
                                 std.log.err("failed to open zig library directory '{s}': {s}", .{ zig_lib_path, @errorName(err) });
                             }
@@ -196,11 +206,8 @@ pub const LintContext = struct {
                     .builtin_path = config.builtin_path,
                     .global_cache_dir = dir: {
                         if (config.global_cache_path) |global_cache_path| {
-                            if (std.fs.openDirAbsolute(global_cache_path, .{})) |global_cache_dir| {
-                                break :dir .{
-                                    .handle = global_cache_dir,
-                                    .path = global_cache_path,
-                                };
+                            if (openConfiguredDir(global_cache_path)) |global_cache_dir| {
+                                break :dir global_cache_dir;
                             } else |err| {
                                 std.log.err("failed to open zig library directory '{s}': {s}", .{ global_cache_path, @errorName(err) });
                             }
@@ -250,7 +257,7 @@ pub const LintContext = struct {
     ) !void {
         var mem: [std.fs.max_path_bytes]u8 = undefined;
         var fba = std.heap.FixedBufferAllocator.init(&mem);
-        const uri = try zls.URI.fromPath(
+        const uri = try zls.Uri.fromPath(
             fba.allocator(),
             try std.fs.cwd().realpathAlloc(
                 fba.allocator(),
